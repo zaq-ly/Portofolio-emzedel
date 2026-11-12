@@ -1,0 +1,106 @@
+name: Keep Supabase Alive
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ping Supabase Auth, Database, and App Health
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          node - <<'EOF'
+          const url = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+          const key = (process.env.SUPABASE_ANON_KEY || '').trim();
+          const token = (process.env.SUPABASE_ACCESS_TOKEN || '').trim();
+          const appUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+
+          if (!url || !key) {
+            console.error('Missing SUPABASE_URL or SUPABASE_ANON_KEY secret.');
+            process.exit(1);
+          }
+
+          const projectRef = new URL(url).hostname.split('.')[0];
+
+          async function ping(endpoint, headers = {}) {
+            const res = await fetch(endpoint, {
+              headers,
+              signal: AbortSignal.timeout(10000),
+            });
+            return { ok: res.ok, status: res.status };
+          }
+
+          let authStatus = 0;
+          let authOk = false;
+          try {
+            const auth = await ping(`${url}/auth/v1/health`, { apikey: key });
+            authStatus = auth.status;
+            authOk = auth.ok;
+            console.log(`Auth health status: ${authStatus}`);
+          } catch (err) {
+            console.error(`Auth health error: ${err.message}`);
+          }
+
+          let dbStatus = 0;
+          let dbOk = false;
+          try {
+            const db = await ping(`${url}/rest/v1/projects?select=id&limit=1`, {
+              apikey: key,
+              Authorization: `Bearer ${key}`,
+            });
+            dbStatus = db.status;
+            dbOk = db.ok;
+            console.log(`DB query status: ${dbStatus}`);
+          } catch (err) {
+            console.error(`DB query error: ${err.message}`);
+          }
+
+          if (!dbOk) {
+            if (token) {
+              console.log(`DB unreachable/paused (status: ${dbStatus}), restoring project ${projectRef}...`);
+              const restoreRes = await fetch(`https://api.supabase.com/v1/projects/${projectRef}/restore`, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${token}` },
+                signal: AbortSignal.timeout(15000),
+              });
+              const restoreBody = await restoreRes.text();
+              console.log(`Restore status: ${restoreRes.status} ${restoreBody}`);
+              if (!restoreRes.ok) process.exit(1);
+            } else {
+              console.error('DB check failed and SUPABASE_ACCESS_TOKEN is not configured.');
+              process.exit(1);
+            }
+          } else if (!authOk) {
+            console.error(`Auth health failed with status ${authStatus}`);
+            process.exit(1);
+          }
+
+          if (appUrl && dbOk) {
+            const appRes = await ping(`${appUrl}/api/health`);
+            console.log(`App health status: ${appRes.status}`);
+            if (!appRes.ok) process.exit(1);
+          }
+          EOF
+
+      - name: Keep GitHub Actions Schedule Active
+        run: |
+          if [ "$(date -u +'%d')" = "01" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "chore(ci): keep github actions active [skip ci]"
+            git push origin HEAD:main
+          else
+            echo "Not the 1st of the month ($(date -u +'%Y-%m-%d')), skipping keep-alive commit."
+          fi
