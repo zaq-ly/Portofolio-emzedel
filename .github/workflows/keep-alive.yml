@@ -5,6 +5,10 @@ on:
     - cron: '0 3 * * *'
   workflow_dispatch:
 
+concurrency:
+  group: keep-supabase-alive
+  cancel-in-progress: false
+
 jobs:
   keep-alive:
     runs-on: ubuntu-latest
@@ -19,6 +23,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           APP_URL: ${{ secrets.APP_URL }}
         run: |
           node - <<'EOF'
@@ -32,44 +37,56 @@ jobs:
             process.exit(1);
           }
 
-          const projectRef = new URL(url).hostname.split('.')[0];
+          const projectRef = (process.env.SUPABASE_PROJECT_REF || new URL(url).hostname.split('.')[0]).trim();
 
-          async function ping(endpoint, headers = {}) {
-            const res = await fetch(endpoint, {
-              headers,
-              signal: AbortSignal.timeout(10000),
-            });
-            return { ok: res.ok, status: res.status };
+          async function fetchWithRetry(endpoint, headers = {}, expectJsonCheck = null) {
+            let lastErr = null;
+            for (let attempt = 1; attempt <= 3; attempt++) {
+              try {
+                const res = await fetch(endpoint, {
+                  headers: { 'Cache-Control': 'no-cache', ...headers },
+                  signal: AbortSignal.timeout(10000),
+                });
+                const text = await res.text();
+                if (res.status >= 500 && attempt < 3) {
+                  console.warn(`Attempt ${attempt} ${endpoint} returned ${res.status}, retrying...`);
+                  await new Promise((r) => setTimeout(r, 3000));
+                  continue;
+                }
+                let jsonOk = true;
+                if (res.ok && expectJsonCheck) {
+                  try {
+                    jsonOk = expectJsonCheck(JSON.parse(text));
+                  } catch {
+                    jsonOk = false;
+                  }
+                }
+                return { ok: res.ok && jsonOk, status: res.status, jsonOk, body: text.slice(0, 200) };
+              } catch (err) {
+                lastErr = err;
+                if (attempt < 3) {
+                  console.warn(`Attempt ${attempt} ${endpoint} error (${err.message}), retrying...`);
+                  await new Promise((r) => setTimeout(r, 3000));
+                }
+              }
+            }
+            return { ok: false, status: 0, jsonOk: false, body: lastErr?.message || 'Network error' };
           }
 
-          let authStatus = 0;
-          let authOk = false;
-          try {
-            const auth = await ping(`${url}/auth/v1/health`, { apikey: key });
-            authStatus = auth.status;
-            authOk = auth.ok;
-            console.log(`Auth health status: ${authStatus}`);
-          } catch (err) {
-            console.error(`Auth health error: ${err.message}`);
-          }
+          const auth = await fetchWithRetry(`${url}/auth/v1/health`, { apikey: key });
+          console.log(`Auth health status: ${auth.status}`);
 
-          let dbStatus = 0;
-          let dbOk = false;
-          try {
-            const db = await ping(`${url}/rest/v1/projects?select=id&limit=1`, {
-              apikey: key,
-              Authorization: `Bearer ${key}`,
-            });
-            dbStatus = db.status;
-            dbOk = db.ok;
-            console.log(`DB query status: ${dbStatus}`);
-          } catch (err) {
-            console.error(`DB query error: ${err.message}`);
-          }
+          const db = await fetchWithRetry(
+            `${url}/rest/v1/projects?select=id&limit=1`,
+            { apikey: key, Authorization: `Bearer ${key}`, Prefer: 'count=exact' },
+            (d) => Array.isArray(d)
+          );
+          console.log(`DB query status: ${db.status} (validJson=${db.jsonOk})`);
 
-          if (!dbOk) {
-            if (token) {
-              console.log(`DB unreachable/paused (status: ${dbStatus}), restoring project ${projectRef}...`);
+          const maybePaused = db.status === 0 || db.status >= 500;
+          if (!db.ok) {
+            if (maybePaused && token && /^[a-z0-9]{10,}$/.test(projectRef)) {
+              console.log(`DB unreachable/paused (status: ${db.status}), restoring project ${projectRef}...`);
               const restoreRes = await fetch(`https://api.supabase.com/v1/projects/${projectRef}/restore`, {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${token}` },
@@ -79,28 +96,44 @@ jobs:
               console.log(`Restore status: ${restoreRes.status} ${restoreBody}`);
               if (!restoreRes.ok) process.exit(1);
             } else {
-              console.error('DB check failed and SUPABASE_ACCESS_TOKEN is not configured.');
+              console.error(`DB check failed (status: ${db.status}, jsonOk: ${db.jsonOk}): ${db.body}`);
               process.exit(1);
             }
-          } else if (!authOk) {
-            console.error(`Auth health failed with status ${authStatus}`);
+          } else if (!auth.ok) {
+            console.error(`Auth health failed (status: ${auth.status}): ${auth.body}`);
             process.exit(1);
           }
 
-          if (appUrl && dbOk) {
-            const appRes = await ping(`${appUrl}/api/health`);
-            console.log(`App health status: ${appRes.status}`);
-            if (!appRes.ok) process.exit(1);
+          if (appUrl && db.ok) {
+            const app = await fetchWithRetry(`${appUrl}/api/health`, {}, (d) => d?.ok === true);
+            console.log(`App health status: ${app.status} (validJson=${app.jsonOk})`);
+            if (!app.ok) {
+              console.error(`App health failed: ${app.body}`);
+              process.exit(1);
+            }
           }
           EOF
 
       - name: Keep GitHub Actions Schedule Active
+        if: always()
         run: |
-          if [ "$(date -u +'%d')" = "01" ]; then
+          TODAY=$(date -u +'%Y-%m-%d')
+          DAY=$(date -u +'%d')
+          LAST_TS=$(git log -1 --format=%ct 2>/dev/null || echo 0)
+          LAST_DATE=$(TZ=UTC git log -1 --date=format-local:'%Y-%m-%d' --format=%cd 2>/dev/null || echo "")
+          NOW_TS=$(date -u +'%s')
+          AGE_DAYS=$(( (NOW_TS - LAST_TS) / 86400 ))
+
+          if [ "$LAST_DATE" = "$TODAY" ]; then
+            echo "Commit already exists today ($TODAY), skipping keep-alive commit."
+            exit 0
+          fi
+
+          if [ "$DAY" = "01" ] || [ "$AGE_DAYS" -ge 45 ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit --allow-empty -m "chore(ci): keep github actions active [skip ci]"
             git push origin HEAD:main
           else
-            echo "Not the 1st of the month ($(date -u +'%Y-%m-%d')), skipping keep-alive commit."
+            echo "Skipping keep-alive commit (date: $TODAY, last commit age: ${AGE_DAYS}d)."
           fi
