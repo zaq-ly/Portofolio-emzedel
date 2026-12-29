@@ -2,7 +2,7 @@ import React, { useEffect, useCallback, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ExternalLink, Github, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getOptimizedImageUrl } from '../utils/image';
-import { parseProjectImages } from '../utils/projects';
+import { isCertificate, isITProject } from '../utils/projects';
 
 const ImageModal = ({ isOpen, project, onClose, initialIndex = 0 }) => {
   const [currentImgIndex, setCurrentImgIndex] = useState(initialIndex);
@@ -35,8 +35,8 @@ const ImageModal = ({ isOpen, project, onClose, initialIndex = 0 }) => {
 
   if (!project) return null;
 
-  const isDevProject = project.category === 'frontend' || project.category === 'uiux';
-  const parsedImages = parseProjectImages(project.image);
+  const isDevProject = isITProject(project);
+  const parsedImages = project.images;
   const totalImages = parsedImages.length;
   const isMultiImage = totalImages > 1;
   const safeIndex = totalImages > 0 ? Math.min(Math.max(0, currentImgIndex), totalImages - 1) : 0;
@@ -133,17 +133,14 @@ const ImageModal = ({ isOpen, project, onClose, initialIndex = 0 }) => {
               <div className="min-w-0 flex-1 max-w-3xl pointer-events-auto">
                 <div className="flex items-center gap-3 mb-3">
                   <span className="text-xs font-bold uppercase tracking-[0.2em] text-white/60">
-                    {project.category === 'frontend' ? 'Front-End' :
-                     project.category === 'uiux' ? 'UI/UX' :
-                     project.category === 'branding' ? 'Logo' :
-                     project.category}
+                    {project.category}
                   </span>
                 </div>
                 <h3 className="font-display font-bold text-2xl md:text-4xl text-white mb-3 tracking-tight">
                   {project.title}
                 </h3>
                 
-                {project.category === 'certificate' ? (
+                {isCertificate(project) ? (
                   project.description && (
                     <p className="text-white/70 text-sm md:text-base leading-relaxed mb-4">
                       {project.description.replace(' / ', ' - ')}

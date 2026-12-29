@@ -10,7 +10,6 @@ import Experience from './sections/Experience';
 import Contact from './sections/Contact';
 import Certificates from './sections/Certificates';
 
-import ProtectedRoute from './components/admin/ProtectedRoute';
 import { Analytics } from '@vercel/analytics/react';
 import { useEffect, useRef, useState, Suspense, lazy } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -21,8 +20,6 @@ import { LoaderOne } from './components/ui/loader';
 const Gallery = lazy(() => import('./pages/Gallery'));
 const ITProjects = lazy(() => import('./pages/ITProjects'));
 const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
-const AdminLogin = lazy(() => import('./pages/admin/Login'));
-const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'));
 
 // Komponen pembantu untuk menangani scroll ke ID saat hash berubah
 const ScrollToHash = () => {
@@ -72,9 +69,7 @@ const ScrollToHash = () => {
 };
 
 function App() {
-  const [isLoading, setIsLoading] = useState(() => {
-    return !window.location.pathname.startsWith('/zaqlyneroth');
-  });
+  const [isLoading, setIsLoading] = useState(true);
 
   return (
     <AnimatePresence>
@@ -120,14 +115,6 @@ function App() {
                   <Route path="/gallery" element={<Gallery />} />
                   <Route path="/it-projects" element={<ITProjects />} />
                   <Route path="/project/:id" element={<ProjectDetail />} />
-
-                  {/* Admin Routes */}
-                  <Route path="/zaqlyneroth" element={<AdminLogin />} />
-                  <Route path="/zaqlyneroth/dashboard" element={
-                    <ProtectedRoute>
-                      <AdminDashboard />
-                    </ProtectedRoute>
-                  } />
                 </Routes>
               </Suspense>
             </div>

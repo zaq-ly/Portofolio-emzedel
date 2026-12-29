@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2, ArrowLeft, ArrowRight } from 'lucide-react';
-import { categories } from '../data/projects';
 import { fetchProjects } from '../lib/projectsService';
-import { transformProjectForGallery, getFirstProjectImage } from '../utils/projects';
+import { isITProject } from '../utils/projects';
 import { FadeIn } from '../components/animations/FadeIn';
 import ProjectCard from '../components/ProjectCard';
 
@@ -11,7 +10,6 @@ const ITProjects = () => {
   const [activeCategory, setActiveCategory] = useState('all');
   const [dbProjects, setDbProjects] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [hoveredProject, setHoveredProject] = useState(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -20,7 +18,7 @@ const ITProjects = () => {
       try {
         const data = await fetchProjects();
         if (data && data.length > 0) {
-          setDbProjects(data.map(transformProjectForGallery));
+          setDbProjects(data);
         }
       } catch (err) {
         console.error('Error fetching projects:', err);
@@ -31,33 +29,20 @@ const ITProjects = () => {
     loadData();
   }, []);
 
-  const isDevCategory = (cat) => {
-    if (!cat) return false;
-    const c = cat.toLowerCase();
-    return c === 'frontend' || c === 'uiux' || c.includes('front-end') || c.includes('frontend') || c.includes('ui/ux') || c.includes('uiux');
-  };
-
-  const allItProjects = dbProjects.filter(p => isDevCategory(p.category));
+  const allItProjects = dbProjects.filter(isITProject);
 
   const uniqueItCats = Array.from(new Set(allItProjects.map(p => p.category).filter(Boolean)));
   const filterTabs = [
     { key: 'all', label: 'Semua Project' },
     ...uniqueItCats.map(cat => ({
       key: cat,
-      label: cat === 'uiux' ? 'UI/UX' : cat
+      label: cat
     }))
   ];
 
   const filteredProjects = activeCategory === 'all'
     ? allItProjects
     : allItProjects.filter(p => p.category.toLowerCase() === activeCategory.toLowerCase());
-
-  const displayProject = hoveredProject || (filteredProjects.length > 0 ? filteredProjects[0] : null);
-
-  const getCoverImage = (project) => {
-    if (!project || !project.image) return '';
-    return getFirstProjectImage(project.image);
-  };
 
   return (
     <div className="min-h-screen bg-[#0a0a0c] text-white flex flex-col">

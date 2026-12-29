@@ -1,12 +1,9 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { ExternalLink, Github, Eye } from 'lucide-react';
 import { getOptimizedImageUrl } from '../utils/image';
 import { getFirstProjectImage } from '../utils/projects';
 
 const ProjectCard = ({ project, onClick }) => {
-  const isDevProject = project.category === 'frontend' || project.category === 'uiux';
-
   // Advanced hover animations
   const cardVariants = {
     initial: { scale: 1, y: 0, rotateX: 0, rotateY: 0 },
@@ -32,7 +29,7 @@ const ProjectCard = ({ project, onClick }) => {
     >
       <motion.img
         variants={imageVariants}
-        src={getOptimizedImageUrl(getFirstProjectImage(project.image), 600, 80)}
+        src={getOptimizedImageUrl(getFirstProjectImage(project), 600, 80)}
         alt={project.title}
         loading="lazy"
         className="w-full h-full object-cover origin-center"
@@ -44,7 +41,7 @@ const ProjectCard = ({ project, onClick }) => {
           {project.title}
         </h3>
         <span className="text-white/70 text-sm font-medium uppercase tracking-wider translate-y-4 group-hover:translate-y-0 transition-transform duration-300 delay-75">
-          {project.category === 'branding' ? 'Logo' : project.category}
+          {project.category}
         </span>
       </div>
     </motion.div>

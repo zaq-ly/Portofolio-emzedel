@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { ArrowUpRight, Github, Globe, ChevronLeft, ChevronRight } from 'lucide-react';
-import { parseProjectImages } from '../utils/projects';
+import { getOptimizedImageUrl } from '../utils/image';
 
 const ITProjectCard = ({ project, onClick }) => {
-  const parsed = parseProjectImages(project.image);
-  const images = parsed.map(item => item.url);
+  const images = project.images.map(item => getOptimizedImageUrl(item.url, 1200));
   const [currentImgIndex, setCurrentImgIndex] = useState(0);
 
   const handleNext = (e) => {
@@ -79,7 +78,7 @@ const ITProjectCard = ({ project, onClick }) => {
         <div className="flex justify-between items-start mb-4">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-[#0071e3] mb-2 block">
-              {project.category === 'frontend' ? 'Front-End Development' : 'UI/UX Design'}
+              {project.category}
             </span>
             <h3 className="text-2xl md:text-3xl font-bold tracking-tight text-text-primary group-hover:text-[#0071e3] transition-colors">
               {project.title}

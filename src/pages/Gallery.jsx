@@ -2,11 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { categories } from '../data/projects';
 import ProjectCard from '../components/ProjectCard';
 import ImageModal from '../components/ImageModal';
 import { fetchProjects } from '../lib/projectsService';
-import { transformProjectForGallery } from '../utils/projects';
+import { isVisualProject } from '../utils/projects';
 import { FadeIn } from '../components/animations/FadeIn';
 import Footer from '../components/Footer';
 
@@ -24,7 +23,7 @@ const Gallery = () => {
       try {
         const data = await fetchProjects();
         if (data && data.length > 0) {
-          setDbProjects(data.map(transformProjectForGallery));
+          setDbProjects(data);
         }
       } catch (err) {
         console.error('Error fetching projects:', err);
@@ -40,20 +39,8 @@ const Gallery = () => {
     setIsModalOpen(true);
   };
 
-  const isDevCategory = (cat) => {
-    if (!cat) return false;
-    const c = cat.toLowerCase();
-    return c === 'frontend' || c === 'uiux' || c.includes('front-end') || c.includes('frontend') || c.includes('ui/ux') || c.includes('uiux');
-  };
-
-  const isCertCategory = (cat) => {
-    if (!cat) return false;
-    const c = cat.toLowerCase();
-    return c === 'certificate' || c === 'sertifikat' || c.includes('certificate') || c.includes('sertifikat');
-  };
-
   // Only Visual Design projects (not IT and not Certificates)
-  const allDesignProjects = dbProjects.filter(p => !isDevCategory(p.category) && !isCertCategory(p.category));
+  const allDesignProjects = dbProjects.filter(isVisualProject);
 
   // Dynamically derive tabs from actual visual projects in db
   const uniqueCats = Array.from(

@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
-import { categories, projects as staticProjects } from '../data/projects';
+import { categories } from '../data/projects';
 import ProjectCard from '../components/ProjectCard';
 import ImageModal from '../components/ImageModal';
 import { fetchProjects } from '../lib/projectsService';
-import { transformProjectForGallery } from '../utils/projects';
 
 const Gallery = () => {
   const [activeCategory, setActiveCategory] = useState('all');
@@ -17,21 +16,7 @@ const Gallery = () => {
   useEffect(() => {
     const loadData = async () => {
       try {
-        const data = await fetchProjects();
-        if (data && data.length > 0) {
-          setDbProjects(data.map(transformProjectForGallery));
-        } else {
-          setDbProjects(staticProjects.map(p => transformProjectForGallery({
-            ...p,
-            image_url: p.image,
-          })));
-        }
-      } catch (err) {
-        console.error('Error fetching projects:', err);
-        setDbProjects(staticProjects.map(p => transformProjectForGallery({
-          ...p,
-          image_url: p.image,
-        })));
+        setDbProjects(await fetchProjects());
       } finally {
         setLoading(false);
       }

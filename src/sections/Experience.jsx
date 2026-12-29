@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { experiences } from '../data/experience';
+import React, { useEffect, useRef, useState } from 'react';
+import { fetchExperiences } from '../lib/experienceService';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
@@ -8,8 +8,15 @@ gsap.registerPlugin(ScrollTrigger);
 const Experience = () => {
   const sectionRef = useRef(null);
   const itemsRef = useRef([]);
+  const [experiences, setExperiences] = useState([]);
 
   useEffect(() => {
+    fetchExperiences().then(setExperiences);
+  }, []);
+
+  // Animasi dipasang setelah data masuk, karena GSAP butuh elemennya sudah ada
+  useEffect(() => {
+    if (experiences.length === 0) return;
     let ctx;
     // Small delay to ensure the DOM layout is fully settled after App.jsx fade-in
     const timer = setTimeout(() => {
@@ -69,7 +76,7 @@ const Experience = () => {
       clearTimeout(timer);
       if (ctx) ctx.revert(); // Cleanup
     };
-  }, []);
+  }, [experiences]);
 
   return (
     <section id="experience" ref={sectionRef} className="section-padding bg-surface">

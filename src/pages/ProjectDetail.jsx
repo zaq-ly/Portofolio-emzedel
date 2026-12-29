@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, Github, Loader2, LayoutGrid, Maximize2 } from 'lucide-react';
 import { fetchProjects } from '../lib/projectsService';
-import { transformProjectForGallery, parseProjectImages } from '../utils/projects';
+import { getOptimizedImageUrl } from '../utils/image';
 import { FadeIn } from '../components/animations/FadeIn';
 import ImageModal from '../components/ImageModal';
 
@@ -21,8 +21,7 @@ const ProjectDetail = () => {
     const loadProject = async () => {
       try {
         const data = await fetchProjects();
-        // Handle ID which could be a string or number
-        const found = data.map(transformProjectForGallery).find(p => p.id === parseInt(id) || p.id === id);
+        const found = data.find(p => p.id === id);
         setProject(found || null);
       } catch (err) {
         console.error('Error fetching project:', err);
@@ -33,16 +32,16 @@ const ProjectDetail = () => {
     loadProject();
   }, [id]);
 
-  const parsedImages = parseProjectImages(project?.image);
+  const parsedImages = project?.images ?? [];
 
   useEffect(() => {
     if (!project) return;
-    parsedImages.forEach((item, i) => {
+    project.images.forEach((item, i) => {
       const img = new Image();
       img.onload = () => {
         setDimensions(prev => ({ ...prev, [i]: { width: img.width, height: img.height } }));
       };
-      img.src = item.url;
+      img.src = getOptimizedImageUrl(item.url, 1800, 85);
     });
   }, [project]);
 
@@ -182,7 +181,7 @@ const ProjectDetail = () => {
                     setIsModalOpen(true);
                   }}
                 >
-                  <img src={item.url} alt={`${project.title} - ${displayLabel}`} className="w-full h-auto object-cover block mx-auto" loading="lazy" />
+                  <img src={getOptimizedImageUrl(item.url, 1800, 85)} alt={`${project.title} - ${displayLabel}`} className="w-full h-auto object-cover block mx-auto" loading="lazy" />
                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors duration-300 flex items-center justify-center pointer-events-none">
                     <Maximize2 className="text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300 drop-shadow-md" size={32} />
                   </div>

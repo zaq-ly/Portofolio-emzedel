@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { fetchProjects } from '../lib/projectsService';
-import { transformProjectForGallery, getFirstProjectImage } from '../utils/projects';
+import { getFirstProjectImage, isCertificate } from '../utils/projects';
+import { getOptimizedImageUrl } from '../utils/image';
 import { FadeIn } from '../components/animations/FadeIn';
 import ImageModal from '../components/ImageModal';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -23,10 +24,7 @@ const Certificates = () => {
     const loadData = async () => {
       try {
         const data = await fetchProjects();
-        if (data && data.length > 0) {
-          const transformed = data.map(transformProjectForGallery);
-          setCertificates(transformed.filter(p => p.category === 'certificate'));
-        }
+        setCertificates(data.filter(isCertificate));
       } catch (err) {
         console.error('Error fetching certificates:', err);
       } finally {
@@ -113,7 +111,7 @@ const Certificates = () => {
                   const zIndex = 10 - absOffset;
                   const opacity = absOffset > 1 ? 0 : 1; // Show only 3 items clearly (center + 1 left + 1 right)
                   
-                  const coverImage = cert.image ? getFirstProjectImage(cert.image) : '';
+                  const coverImage = getOptimizedImageUrl(getFirstProjectImage(cert), 1200);
 
                   return (
                     <motion.div

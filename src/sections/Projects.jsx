@@ -2,12 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion';
-import { projects as staticProjects } from '../data/projects';
 import ProjectCard from '../components/ProjectCard';
 import ITProjectCard from '../components/ITProjectCard';
 import ImageModal from '../components/ImageModal';
 import { fetchProjects } from '../lib/projectsService';
-import { transformProjectForGallery, getFirstProjectImage } from '../utils/projects';
+import { getFirstProjectImage, isITProject, isVisualProject } from '../utils/projects';
+import { getOptimizedImageUrl } from '../utils/image';
 import { FadeIn } from '../components/animations/FadeIn';
 
 const StackedITCard = ({ project, index, total, onClick }) => {
@@ -51,21 +51,7 @@ const Projects = () => {
   useEffect(() => {
     const loadData = async () => {
       try {
-        const data = await fetchProjects();
-        if (data && data.length > 0) {
-          setDbProjects(data.map(transformProjectForGallery));
-        } else {
-          setDbProjects(staticProjects.map(p => transformProjectForGallery({
-            ...p,
-            image_url: p.image,
-          })));
-        }
-      } catch (err) {
-        console.error('Error fetching projects:', err);
-        setDbProjects(staticProjects.map(p => transformProjectForGallery({
-          ...p,
-          image_url: p.image,
-        })));
+        setDbProjects(await fetchProjects());
       } finally {
         setLoading(false);
       }
@@ -79,23 +65,11 @@ const Projects = () => {
     setIsModalOpen(true);
   };
 
-  const isDevCategory = (cat) => {
-    if (!cat) return false;
-    const c = cat.toLowerCase();
-    return c === 'frontend' || c === 'uiux' || c.includes('front-end') || c.includes('frontend') || c.includes('ui/ux') || c.includes('uiux');
-  };
-
-  const isCertCategory = (cat) => {
-    if (!cat) return false;
-    const c = cat.toLowerCase();
-    return c === 'certificate' || c === 'sertifikat' || c.includes('certificate') || c.includes('sertifikat');
-  };
-
   // IT Projects (hanya ambil yang di-feature admin, maksimal 5)
-  const itProjects = dbProjects.filter(p => isDevCategory(p.category) && p.isFeatured).slice(0, 5);
+  const itProjects = dbProjects.filter(p => isITProject(p) && p.isFeatured).slice(0, 5);
 
   // Design Projects (hanya ambil yang di-feature admin, maksimal 6)
-  const designProjects = dbProjects.filter(p => !isDevCategory(p.category) && !isCertCategory(p.category) && p.isFeatured).slice(0, 6);
+  const designProjects = dbProjects.filter(p => isVisualProject(p) && p.isFeatured).slice(0, 6);
 
   return (
     <div className="bg-surface w-full flex flex-col">
@@ -139,7 +113,7 @@ const Projects = () => {
                   <div className="hidden lg:flex w-full lg:w-1/2 lg:sticky lg:top-32 rounded-[2rem] overflow-hidden shadow-2xl bg-[#111] border border-white/10 aspect-[4/3] items-center justify-center transition-all duration-500">
                     {(() => {
                       const displayProject = hoveredProject || itProjects[0];
-                      const firstImg = displayProject?.image ? getFirstProjectImage(displayProject.image) : '';
+                      const firstImg = getOptimizedImageUrl(getFirstProjectImage(displayProject), 1200);
                       return firstImg ? (
                         <img
                           src={firstImg}
@@ -161,7 +135,7 @@ const Projects = () => {
 
                     <div className="flex flex-col">
                       {itProjects.map((project) => {
-                        const firstImg = project.image ? getFirstProjectImage(project.image) : '';
+                        const firstImg = getOptimizedImageUrl(getFirstProjectImage(project), 1200);
                         return (
                           <div
                             key={project.id}
